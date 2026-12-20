@@ -67,6 +67,7 @@ library(openxlsx)
 library(ggpubr)
 library(fitdistrplus)
 library(pander)
+library(readr)
 source(file.path(scripts_dir, "functions.r"))
 
 # Initializing the supplementary files table
@@ -127,7 +128,8 @@ PC2 are listed in Table \@ref(tab:pc2_GO).
 
 ```{r optim-pca-plot, fig.cap="Projection of the pilot experiment's expression data on the first 2 principal components."}
 # Generating the plot
-plotPCApilotPerturbationsGG(pca, annot)
+plotPCApilotPerturbationsGG(pca, annot,
+  filename = file.path(working_dir, "RD-Fig1a.tsv"))
 ```
 
 ```{r pc2-assoc}
@@ -188,7 +190,8 @@ Uniform Manifold Approximation and Projection (UMAP) projection of the data in 2
 is showin in Figure \@ref(fig:umap-episc).
 
 ```{r umap-episc, message=FALSE, fig.cap="Two dimensional projection for the EpiSC perturbational dataset based on Uniform Manifold Approximation and Projection (UMAP)."}
-plotExpmatUmapGG(episc_expmat, episc_samples)
+plotExpmatUmapGG(episc_expmat, episc_samples,
+  filename = file.path(working_dir, "RD-Fig1b.tsv"))
 ```
 
 ## EpiSC context-specific transcriptional interactome
@@ -301,7 +304,7 @@ component, capturing `r round(pca$pvar[2]*100, 1)`% of data variance mainly sepa
 the differentiation protocols (Fig. \@ref(fig:Diff-pca-plot)).
 
 ```{r Diff-pca-plot, fig.cap="Projection of the differentiation experiment gene expression data in 2 dimensions by PCA."}
-plotPCAdiffTimeCourse(pca)
+plotPCAdiffTimeCourse(pca, filename = file.path(working_dir, "RD-SF1c.tsv"))
 ```
 
 ```{r pc1-assoc}
@@ -426,13 +429,13 @@ plotEnrichmentGroups(diff_ges_integrated, pruneRegulon(episc_interactome, 200), 
 
 ```{r GES-table}
 ges_table <- tibble::tibble(EntrezID=rownames(diff_ges_integrated),
-                            Symbol=diff_ges_integrated %>% rownames %>% entrez2gene,
-                            RPKM=episc_rpkm[match(rownames(diff_ges_integrated), rownames(episc_rpkm)), ] %>% round(2),
-                            Expression=expression_likelihood[match(rownames(diff_ges_integrated), names(expression_likelihood))] %>% round(3))
+                            Symbol=diff_ges_integrated |> rownames() |> entrez2gene(),
+                            RPKM=episc_rpkm[match(rownames(diff_ges_integrated), rownames(episc_rpkm)), ] |> round(2),
+                            Expression=expression_likelihood[match(rownames(diff_ges_integrated), names(expression_likelihood))] |> round(3))
 ges_z <- integrateEpiSCviperZ(diff_ges_integrated[, colnames(diff_ges_integrated) != "SB-18"])
 ges_p <- integrateEpiSCviperP(diff_ges_integrated[, colnames(diff_ges_integrated) != "SB-18"])
-ges_table <- ges_table %>% dplyr::bind_cols(tibble::as_tibble(diff_ges_integrated[, colnames(diff_ges_integrated) != "SB-18", drop=FALSE] %>% round(3)), tibble::tibble(Zscore=round(ges_z, 2), p.value=signif(ges_p, 3), FDR=ges_p %>% p.adjust("fdr") %>% signif(3), Bonferroni=ges_p %>% p.adjust("bonferroni") %>% signif(3)))
-ges_table <- ges_table %>% dplyr::arrange(p.value)
+ges_table <- ges_table |> dplyr::bind_cols(tibble::as_tibble(diff_ges_integrated[, colnames(diff_ges_integrated) != "SB-18", drop=FALSE] |> round(3)), tibble::tibble(Zscore=round(ges_z, 2), p.value=signif(ges_p, 3), FDR=ges_p |> p.adjust("fdr") |> signif(3), Bonferroni=ges_p |> p.adjust("bonferroni") |> signif(3)))
+ges_table <- ges_table |> dplyr::arrange(p.value)
 ofile <- gzfile(file.path(working_dir, "GES-results-table.tsv.gz"), open="wt")
 write.table(ges_table, file=ofile, quote=FALSE, sep="\t", row.names=FALSE, col.names=TRUE)
 close(ofile)
@@ -776,6 +779,10 @@ pluripotency regulators (Fig. \@ref(fig:shrna-clones-genes)).
 tmp <- as.data.frame(table(as.vector(incell_tab$Target)[incell_tab$Type != "Ctrl"]))
 tmp$Freq <- paste0(tmp$Freq, " clones")
 tmp$Freq[tmp$Freq=="1 clones"] <- "1 clon"
+tmp_freq <- tmp |>
+    dplyr::group_by(Freq) |>
+    dplyr::summarise(N = n())
+readr::write_tsv(tmp_freq, file = file.path(working_dir, "RD-SF1g.tsv"))
 ggplot(tmp, aes(x=Freq)) + geom_bar() + theme_classic(base_size = 16) + labs(x="", y="Number of genes") +
   theme(axis.text.x = element_text(angle = 70, hjust=1))
 ```
@@ -833,7 +840,7 @@ incell_integ <- integrateshRNAclones(incell_z, proteinActivityCis(plateseq_vp_sc
 par(mai=c(.8, .8, .2, .2))
 set.seed(1)
 plotGaussianFit(incell_integ, xlab="Pou5f1 protein level (z-score)", cex.main=.9)
-waterfallPlot(incell_integ, pval=.05, genes=c("Pou5f1", "Zmym1", "Zc3h13", "Otx2", "Rrn3", "Peg3", "Cbl", "Sox2", "Tada2a", "Stat3", "Tcfl5", "Zfand3"))
+waterfallPlot(incell_integ, pval=.05, genes=c("Pou5f1", "Zmym1", "Zc3h13", "Otx2", "Rrn3", "Peg3", "Cbl", "Sox2", "Tada2a", "Stat3", "Tcfl5", "Zfand3"), filename = file.path(working_dir, "RD-Fig2c.tsv"))
 ```
 
 Table \@ref(tab:incell-summary-table) shows a summary of results for the Incell-based
@@ -867,7 +874,7 @@ evaluated with lost-of-function assays.
 
 ```{r diff-Pou5f1-score, fig.cap="Pou5f1 validation score vs Differentiation score."}
 incell_score <- incell_integ * sign(viper_z_50_sc[match(names(incell_integ), names(viper_z_50_sc))])
-plotPou5f1vsDiffScoreRotated(incell_score, diff_val_score, genes=c("Zfp518b", "Bach2", "Pou3f1", "Cbl", "Tada2a", "Irf6", "Zpr1", "Zmat4", "Zfp207", "Phf5a", "Zc3h13", "Rrn3", "Rexo4", "Peg3", "Zfp239", "Zfp579", "Rarb", "Tal2", "Hes6", "Utf1", "Jazf1", "Mkx"))
+plotPou5f1vsDiffScoreRotated(incell_score, diff_val_score, genes=c("Zfp518b", "Bach2", "Pou3f1", "Cbl", "Tada2a", "Irf6", "Zpr1", "Zmat4", "Zfp207", "Phf5a", "Zc3h13", "Rrn3", "Rexo4", "Peg3", "Zfp239", "Zfp579", "Rarb", "Tal2", "Hes6", "Utf1", "Jazf1", "Mkx"), filename = file.path(working_dir, "RD-Fig2d.tsv"))
 ```
 
 ```{r validation-table}
@@ -1075,6 +1082,22 @@ betweenness (right panel, below) (Fig. \@ref(fig:scatter-corr-degree)).
 
 ```{r scatter-corr-degree, fig.dim=c(18, 4), fig.cap="Correlation between the silencing efficiency and the average effect on the activity of the other MR proteins (left panel), the network out-degree (center-left panel), the network regularized out-degree (center-right panel), and the network betweenness (right panel)."}
 tmp <- scatterDegreeSief(ps_vp_integ, ntw, sief)
+
+tmp1 <- ggplot2::ggplot_build(tmp[[1]])$data[[1]] |>
+    dplyr::select(x, y) |>
+    dplyr::mutate(x = signif(x, 3), y = signif(y, 3))
+readr::write_tsv(tmp1, file = file.path(working_dir, "RD-SF9c1.tsv"))
+
+tmp1 <- ggplot2::ggplot_build(tmp[[3]])$data[[1]] |>
+    dplyr::select(x, y) |>
+    dplyr::mutate(x = signif(x, 3), y = signif(y, 3))
+readr::write_tsv(tmp1, file = file.path(working_dir, "RD-SF9c3.tsv"))
+
+tmp1 <- ggplot2::ggplot_build(tmp[[4]])$data[[1]] |>
+    dplyr::select(x, y) |>
+    dplyr::mutate(x = signif(x, 3), y = signif(y, 3))
+readr::write_tsv(tmp1, file = file.path(working_dir, "RD-SF9c4.tsv"))
+
 grid.arrange(tmp[[1]], tmp[[2]], tmp[[3]], tmp[[4]], ncol=4)
 ```
 
@@ -1097,6 +1120,9 @@ identify potential outliers with high betweenness that we call "mediators"
 ```{r reg-betweenness, message=FALSE, results='hide', out.width='45%', show='hold', fig.cap="Scatter-plot for the empirical (y-axis) and theoretical (x-axis) quantiles estimated by fitting a geometric distribution to the betweenness data."}
 fit_btw <- fitBetweenness(degree_tbl)
 integrator_cat <- p.adjust(fit_btw$pval, "fdr")<.05
+tmp <- ggplot2::ggplot_build(fit_btw$plot)$data[[1]]
+tmp1 <- tibble::tibble(x = tmp$x, y = tmp$y, Gene = entrez2gene(names(sort(degree_tbl[, "Betweenness"]))))
+readr::write_tsv(tmp1, file = file.path(working_dir, "RD-SF9a.tsv"))
 fit_btw$plot
 ```
 
@@ -1157,7 +1183,7 @@ The significance for the overlap was estimated by the Fisher's Exact Test (FET)
 The table below shows the results for this analysis:
 
 ```{r heatmap-commun-member, fig.dim=c(4, 26), fig.cap="Heatmap showing the membership score for each community as -log~10~(FDR) (green), and the community stability score (red). The numbers on the right side indicates the community membership."}
-try(heatmapCommStbl(ntw, com_membership))
+try(heatmapCommStbl(ntw, com_membership, filename = file.path(working_dir, "RD-SF8a.tsv")))
 ```
 
 
@@ -1174,6 +1200,12 @@ res[["pact"]] <- scatterPlotCorrelation(colMeans(abs(tmp), na.rm=TRUE), stbFET, 
 res[["degree"]] <- scatterPlotCorrelation(degree_tbl[, "Degree"], stbFET, method="spearman", xlab="Degree", ylab="Community score", match_names=TRUE)
 res[["rod"]] <- scatterPlotCorrelation(degree_tbl[, "Reg_out-degree"], stbFET, method="spearman", xlab="Regularized out-degree", ylab="Community score", match_names=TRUE)
 res[["btw"]] <- scatterPlotCorrelation(log2(degree_tbl[, "Betweenness"]+1), stbFET, method="spearman", xlab=expression(log[2](Betweenness+1)), ylab="Community score", match_names=TRUE)
+
+tmp1 <- ggplot2::ggplot_build(res[[1]])$data[[1]] |>
+    dplyr::select(x, y) |>
+    dplyr::mutate(x = signif(x, 3), y = signif(y, 3))
+readr::write_tsv(tmp1, file = file.path(working_dir, "RD-SF9c2.tsv"))
+
 grid.arrange(res[[1]], res[[2]], res[[3]], res[[4]], res[[5]], ncol=5)
 ```
 
@@ -1526,29 +1558,29 @@ knitr::kable(sup_files[order(sup_files[, 1]), ], row.names=FALSE, col.names = co
 ```
 
 ```{r mock-network, message=FALSE, eval=FALSE}
-mock_ntw <- readr::read_tsv(file.path(data_dir, "mock.sif"), col_names=c("from", "sep", "to")) %>%
-    dplyr::select(from, to) %>%
+mock_ntw <- readr::read_tsv(file.path(data_dir, "mock.sif"), col_names=c("from", "sep", "to")) |>
+    dplyr::select(from, to) |>
     graph.data.frame()
 dg_tbl <- degreeTable(mock_ntw)
-dg_tbl <- cbind(Node=rownames(dg_tbl), dg_tbl[, c("Reg_out-degree", "Betweenness")]) %>%
-    as_tibble
+dg_tbl <- cbind(Node=rownames(dg_tbl), dg_tbl[, c("Reg_out-degree", "Betweenness")]) |>
+    as_tibble()
 readr::write_tsv(dg_tbl, file=file.path(working_dir, "mock-ntw-node-attr.txt"))
 ```
 
 ```{r mock-network-1, message=FALSE, eval=FALSE}
-mock_ntw <- readr::read_tsv(file.path(data_dir, "mock-1.sif"), col_names=c("from", "sep", "to")) %>%
-    dplyr::select(from, to) %>%
+mock_ntw <- readr::read_tsv(file.path(data_dir, "mock-1.sif"), col_names=c("from", "sep", "to")) |>
+    dplyr::select(from, to) |>
     graph.data.frame()
 dg_tbl <- degreeTable(mock_ntw)
-dg_tbl <- cbind(Node=rownames(dg_tbl), dg_tbl[, c("Reg_out-degree", "Betweenness")]) %>%
-    as_tibble
+dg_tbl <- cbind(Node=rownames(dg_tbl), dg_tbl[, c("Reg_out-degree", "Betweenness")]) |>
+    as_tibble()
 readr::write_tsv(dg_tbl, file=file.path(working_dir, "mock-ntw-1-node-attr.txt"))
 ```
 
 # Session Information
 
 ```{r sessionInfo}
-utils::sessionInfo() %>%
+utils::sessionInfo() |>
     pander::pander(compact=FALSE)
 ```
 

@@ -307,8 +307,11 @@ plotPCApilotPerturbations <- function(pca, annot) {
 #' PCA plot for pilot perturbation experiment
 #' 
 #' @param pca List of PCA results with slots x and pvar
-#' @annot annot Matrix of 7 columns indicating the metadata for the pilot experiment
-plotPCApilotPerturbationsGG <- function(pca, annot, pc = c(1, 2)) {
+#' @param annot Matrix of 7 columns indicating the metadata for the pilot experiment
+#' @param pc Vector indicating the two PCs to plot
+#' @param wd String indicating the output directory
+
+plotPCApilotPerturbationsGG <- function(pca, annot, pc = c(1, 2), filename = NULL) {
     tmp <- tibble::tibble(x=pca$x[pc[1], ], y=pca$x[pc[2], ], Perturbagen=annot[, "perturbagen"], Condition="cpmd 24h")
     tmp$Perturbagen[tmp$Perturbagen=="none"] <- "Mock"
     pert <- sort(unique(tmp$Perturbagen))
@@ -316,11 +319,17 @@ plotPCApilotPerturbationsGG <- function(pca, annot, pc = c(1, 2)) {
     tmp$Perturbagen <- factor(tmp$Perturbagen, levels=pert)
     tmp$Condition[annot[, "morphogen"]=="RA" & annot[, "m_time"]=="36"] <- "cpmd 24h + mrf 36h"
     tmp$Condition[annot[, "morphogen"]=="RA" & annot[, "m_time"]=="24"] <- "cpmd 36h + mrf 24h"
-    ggplot(tmp, aes(x=x, y=y)) + theme_classic(base_size = 12) +
+    fig <- ggplot(tmp, aes(x=x, y=y)) + theme_classic(base_size = 12) +
         xlab(paste0("PC", pc[1], " - Var: ",  round(pca$pvar[pc[1]]*100, 1), "%")) +
         ylab(paste0("PC", pc[2], " - Var: ", round(pca$pvar[pc[2]]*100, 1), "%")) +
         geom_point(size=4, aes(colour=Perturbagen, shape=Condition)) +
         scale_color_manual(values=c("#666666", RColorBrewer::brewer.pal(10, "Paired")))
+    if (length(filename) == 1) {
+        tmp <- tmp |>
+            dplyr::mutate(x = round(x, 2), y = round(y, 2))
+        readr::write_tsv(tmp, file = filename)
+    }
+    return(fig)
 }
 
 
@@ -343,7 +352,7 @@ timeCourseTreatmentMatrix <- function(diff_samp) {
 #' Plor PCA for differentiation time course experiments
 #' 
 #' @param pca List of principal components matrix and proportion of variance
-plotPCAdiffTimeCourse <- function(pca) {
+plotPCAdiffTimeCourse <- function(pca, filename) {
     diff_arms_ref <- c("Ctrl" = "Ctrl", "RA" = "Retinoic acid", "SB" = "SB431542", "B4" = "BMP4", "Meso" = "Mesoderm", "Endo" = "Endoderm")
     diff_samp <- vapply(strsplit(colnames(pca$x), "-"), function(x) x[1], character(1))
     par(mai=c(.8, .8, .2, .2))
@@ -373,6 +382,10 @@ plotPCAdiffTimeCourse <- function(pca) {
 #        text(tmp[1, ][-c(1, ncol(tmp))], tmp[2, ][-c(1, ncol(tmp))]+gap, sub("H", "", sapply(strsplit(colnames(tmp)[-c(1, length(tmp))], "-"), function(x) x[2])), col=col[i])
         text(tmp[1, ], tmp[2, ]+gap, sub("H", "", sapply(strsplit(colnames(tmp), "-"), function(x) x[2])), col=col[i])
         text(tmp[1, ncol(tmp)]+gap2, tmp[2, ncol(tmp)]+gap, diff_arms_ref[match(tt[i], names(diff_arms_ref))], col=col[i], adj=0)
+    }
+    if (length(filename) == 1) {
+        tmp <- tibble::tibble(x = signif(pca$x[1, ], 3), y = signif(pca$x[2, ], 3), Treatment = colnames(pca$x))
+        readr::write_tsv(tmp, filename)
     }
 }
 
@@ -1858,8 +1871,9 @@ acro2lineage <- function(x) {
 #' @param x Vector of values to plot
 #' @param pval Number indicating the p-value threshold
 #' @param genes selected genes to highlight
+#' @param filename Optional string with file name for the raw data
 #' @return Plot
-waterfallPlot <- function(x, pval=.01, genes) {
+waterfallPlot <- function(x, pval=.01, genes, filename = NULL) {
     if (length(which(genes %in% names(x)))==0) {
         names(x) <- entrez2gene(names(x))
     }
@@ -1874,6 +1888,11 @@ waterfallPlot <- function(x, pval=.01, genes) {
     dat$lab.col[dat$y<(-thr)] <- "darkblue"
     dat$lab.col[dat$y>thr] <- "darkred"
     dat <- dat[order(dat$label != ""), ]
+    if (length(filename) == 1) {
+        tmp <- dat |>
+            dplyr::mutate(x = signif(x, 3), y = signif(y, 3))
+        readr::write_tsv(tmp, filename)
+    }
     ggplot(dat, aes(x, y, label=label)) + geom_hline(yintercept=0, color="grey") + geom_hline(yintercept=c(-thr, thr), color="grey", linetype="dashed")+ geom_text_repel(max.overlaps=Inf, color=dat$lab.col) + geom_point(color=dat$color) + theme_classic(base_size = 16) + labs(x="", y="Pou5f1 protein levels (z-score)") + theme(axis.line.x=element_blank(), axis.text.x=element_blank(), axis.ticks.x=element_blank())
 }
 
@@ -1950,8 +1969,9 @@ plotPou5f1vsDiffScore <- function(incell, diff, genes="", log=TRUE, thr=.05, met
 #' @param log Logical, whether axis should be log-transformed
 #' @param thr P-value threshold
 #' @param method p-value correction method
+#' @param filename Optional string indicating the file name for the raw data
 #' @return plot
-plotPou5f1vsDiffScoreRotated <- function(incell, diff, genes="", log=TRUE, thr=.05, method="fdr") {
+plotPou5f1vsDiffScoreRotated <- function(incell, diff, genes="", log=TRUE, thr=.05, method="fdr", filename = NULL) {
     genescom <- intersect(names(incell), names(diff))
     incell <- incell[match(genescom, names(incell))]
     diff <- diff[match(genescom, names(diff))]
@@ -2003,6 +2023,11 @@ plotPou5f1vsDiffScoreRotated <- function(incell, diff, genes="", log=TRUE, thr=.
             annotate(geom="text", x=xright, y=ylim[2], label=paste0("Spearman's Rho: ", round(corr, 2), "\np-value: ", signif(p, 2)), size=3.5, hjust=1) +
             annotate(geom="text", x=xleft, y=ylim[2], label=paste0(length(pos1), " MRs validated"), color=hsv(.3, .8, .6), size=4.5, fontface="bold") +
             ylim(ylim[1], ylim[2])
+    }
+    if (length(filename) == 1) {
+        tmp <- dat |>
+            dplyr::mutate(x = signif(x, 3), y = signif(y, 3))
+        readr::write_tsv(tmp, file = filename)
     }
     p1
 }
@@ -2979,7 +3004,8 @@ allCommunityFET <- function(gene, member, ntw) {
 #' 
 #' @param ntw Network
 #' @param mem Optional community membership
-heatmapCommStbl <- function (ntw, mem=NULL) {
+#' @param filename Optional file name for the raw data
+heatmapCommStbl <- function (ntw, mem=NULL, filename = NULL) {
     if (is.null(mem)) {
         mem <- episcCommunityAnalysis(ntw)
     }
@@ -3001,6 +3027,11 @@ heatmapCommStbl <- function (ntw, mem=NULL) {
     axis(4, nrow(tmp):1, mem, tick=FALSE, las=2, line=-.5)
     axis(3, 1, "Community\nscore", tick=FALSE, las=2, line=-.5)
     text(rep(1, nrow(tmp)), nrow(tmp):1, round(com_stbl, 2), cex=.7)
+    if (length(filename) == 1) {
+        tmp1 <- cbind(tmp, com_stbl)
+        tmp1 <- tibble::tibble(Gene = entrez2gene(rownames(tmp1)), dplyr::as_tibble(signif(tmp1, 3)))
+        readr::write_tsv(tmp1, file = filename)
+    }
 }
 
 #' FET analysis of communities
@@ -3075,7 +3106,7 @@ violinCommunitiesTest <- function(x, group, comm_colors, ...) {
 communityEnrichmentAnalysis <- function(x, groups, title) {
     gr <- split(names(groups), groups)
     names(gr) <- paste0("Comm-", names(gr))
-    pval <- sREA(x, gr) %>% abs() %>% pnorm(lower.tail=FALSE) %>% p.adjust(method="fdr")
+    pval <- sREA(x, gr) |> abs() |> pnorm(lower.tail=FALSE) |> p.adjust(method="fdr")
     par(mai=c(.6, 1, .2, .8))
     enrichmentPlot(x, gr, col="black", bins=100)
     axis(2, length(gr):1, names(gr), tick=FALSE, las=2, line=-.5)
@@ -3811,7 +3842,7 @@ plotExpmatUmap <- function(expmat, annot) {
 }
 
 #' Plot UMAP representation of the expression matrix
-plotExpmatUmapGG <- function(expmat, annot) {
+plotExpmatUmapGG <- function(expmat, annot, filename) {
     set.seed(pi)
     pos <- umap::umap(scale(t(expmat)))$layout
     morph <- as.vector(annot$Morphogen)
@@ -3820,8 +3851,14 @@ plotExpmatUmapGG <- function(expmat, annot) {
     tmp <- c("Mock", "CMAF", tmp[!(tmp %in% c("Mock", "CMAF"))])
     tmp <- tibble::tibble(x=pos[, 1], y=pos[, 2], Morphogen=factor(morph, levels=tmp),
                           Strain = annot$Strain)
-    ggplot(tmp, aes(x=x, y=y, colour=Morphogen, shape = Strain)) + theme_classic(base_size = 12) +
+    fig <- ggplot(tmp, aes(x=x, y=y, colour=Morphogen, shape = Strain)) + theme_classic(base_size = 12) +
         xlab("UMAP dimension 1") + ylab("UMAP dimension 2") + geom_point(alpha=.5, size=2)
+    if (length(filename) == 1) {
+        tmp <- tmp |>
+            dplyr::mutate(x = signif(x, 3), y = signif(y, 3))
+        readr::write_tsv(tmp, file = filename)
+    }
+    return(fig)
 }
 
 #' Heatmap for the differentiation trajectories
@@ -3836,8 +3873,8 @@ differentiationHeatmap <- function(vpmat, output=NULL) {
     colnames(tmp) <- annot[, 2]
     col_fun = circlize::colorRamp2(c(-10, 0, 10), c("royalblue", "grey94", "firebrick2"))
     # Clustering
-    hc <- hclust(dist(tmp)) %>%
-        as.dendrogram() %>%
+    hc <- hclust(dist(tmp)) |>
+        as.dendrogram() |>
         stats::reorder(wts=rowMeans(tmp, na.rm=TRUE))
     fig <- ComplexHeatmap::Heatmap(tmp, name="NES", col=col_fun,
                                    rect_gp = gpar(col = "white", lwd = 1),
@@ -4038,7 +4075,7 @@ heatmapCorrelation <- function(x) {
 }
 
 heatmapViperSimilarity <- function(x, nn=100) {
-    x <- viperSimilarity(x, nn=nn) %>% scale
+    x <- viperSimilarity(x, nn=nn) |> scale()
     class(x) <- "matrix"
     col <- circlize::colorRamp2(c(-1, 0, 1), c("royalblue", "grey93", "firebrick2"))
     Heatmap(x, name="RE", col=col, row_order=seq_len(nrow(x)),
